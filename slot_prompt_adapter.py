@@ -89,6 +89,12 @@ def _time(value: str) -> datetime:
     return parsed
 
 
+# Bound float32 simulator rotation arithmetic, also after JSON reloads.
+# Keep aligned with BridgeVLA utils/slot_sam3_observation.py.
+# Do not orthogonalize or replace the measured camera transform.
+RIGID_ROTATION_ATOL = 1e-5
+
+
 def _validate_frame(guidance: SlotGuidance, camera: CameraFrame,
                     image: np.ndarray, depth: np.ndarray) -> str | None:
     meta = guidance.metadata
@@ -122,8 +128,8 @@ def _validate_frame(guidance: SlotGuidance, camera: CameraFrame,
         if (k[0, 0] <= 0 or k[1, 1] <= 0
                 or not np.allclose(k[[0, 1, 2, 2, 2], [1, 0, 0, 1, 2]], [0, 0, 0, 0, 1], rtol=0, atol=1e-10)
                 or not np.allclose(t[3], [0, 0, 0, 1], rtol=0, atol=1e-10)
-                or not np.allclose(t[:3, :3].T @ t[:3, :3], np.eye(3), rtol=0, atol=1e-7)
-                or not np.isclose(np.linalg.det(t[:3, :3]), 1, rtol=0, atol=1e-7)):
+                or not np.allclose(t[:3, :3].T @ t[:3, :3], np.eye(3), rtol=0, atol=RIGID_ROTATION_ATOL)
+                or not np.isclose(np.linalg.det(t[:3, :3]), 1, rtol=0, atol=RIGID_ROTATION_ATOL)):
             return "INVALID_CALIBRATION"
     except (TypeError, ValueError):
         return "INVALID_CALIBRATION"

@@ -169,6 +169,36 @@ class SlotPromptAdapterTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs):
                 self.assert_failed(self.prompts(camera=replace(self.camera, **kwargs))["target"], "MISSING_CALIBRATION")
 
+    def test_float32_rotation_residual_accepts_original_matrix_without_repair(self):
+        for dtype in (np.float32, np.float64):
+            with self.subTest(dtype=dtype):
+                transform = np.eye(4, dtype=np.float32)
+                transform[:3, :3] *= np.float32(1. + 2e-7)
+                transform = transform.astype(dtype)  # JSON preserves values, not dtype.
+                original = transform.copy()
+                rotation = transform[:3, :3].astype(np.float64)
+                self.assertGreater(np.max(np.abs(rotation.T @ rotation - np.eye(3))), 1e-7)
+                prompt = self.prompts(camera=replace(self.camera, extrinsics=transform))["target"]
+                self.assertTrue(prompt.prompt_valid, prompt.failure_reason)
+                np.testing.assert_array_equal(transform, original)
+
+    def test_rotation_tolerance_does_not_accept_scale_shear_reflection_or_skew(self):
+        for kind in ("scale", "shear", "reflection", "skew", "homogeneous"):
+            with self.subTest(kind=kind):
+                k, t = self.camera.intrinsics.copy(), self.camera.extrinsics.copy()
+                if kind == "scale":
+                    t[:3, :3] *= 1.00002
+                elif kind == "shear":
+                    t[0, 1] = 2e-5
+                elif kind == "reflection":
+                    t[0, 0] = -1
+                elif kind == "skew":
+                    k[0, 1] = 1e-6
+                else:
+                    t[3, 0] = 1e-6
+                self.assert_failed(self.prompts(camera=replace(self.camera, intrinsics=k, extrinsics=t))["target"],
+                                   "INVALID_CALIBRATION")
+
     def test_improper_or_noncanonical_calibration_is_rejected(self):
         cases = []
         for index, value in (((0, 0), -100), ((1, 1), 0), ((0, 1), 1), ((2, 0), .1), ((2, 2), 2), ((0, 0), np.nan)):

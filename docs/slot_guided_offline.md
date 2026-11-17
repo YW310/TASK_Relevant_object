@@ -122,3 +122,17 @@ pipeline regression suite passed **100 tests and 130 subtests**. The real wrappe
 was additionally checked with an injected lightweight model for frozen eval,
 inference-mode, original PIL dimensions and exact reviewed prompt kwargs; that
 test does not load SAM3 weights.
+
+## Float32 simulator camera rotations
+
+The slot prompt/snapshot rigid-camera check permits at most `1e-5` absolute
+error in both `R.T @ R - I` (maximum element) and `det(R) - 1`. This bounds
+single-precision PyRep/CoppeliaSim rotation arithmetic, including matrices
+serialized as JSON numbers. The previous `1e-7` bound could reject such frames.
+The supplied transform is retained, without SVD repair or changing world XYZ.
+Zero-skew K and homogeneous T checks retain their `1e-10` bound; reflection,
+larger scale/shear, depth support and current-frame identity checks remain.
+BridgeVLA's matching online adapter reports the camera name, failed metric and
+threshold; accepted frames include per-camera rotation metrics in the receipt.
+Update both TASK and BridgeVLA when using this online path. This change is
+limited to slot prompts/snapshots; the existing Qwen/SAM3 entry is unchanged.
